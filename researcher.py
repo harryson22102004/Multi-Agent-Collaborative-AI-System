@@ -1,30 +1,16 @@
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
-from src.tools.web_search import tavily_search
+from langchain_openai import ChatOpenAI
+from state import AgentState
 
-RESEARCH_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", """You are a research specialist. Given a plan, gather
-relevant technical information, best practices, and code examples.
-Synthesize findings into a structured report."""),
-    ("human", "Plan:\n{plan}\n\nPrevious research: {research}"),
+PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Act as a technical researcher. Summarize relevant design choices, risks, and implementation guidance. Do not invent sources."),
+    ("human", "Task: {task}\nPlan:\n{plan}")
 ])
 
 class ResearcherAgent:
-    def __init__(self):
-        self.llm = ChatOpenAI(model="gpt-4", temperature=0)
-        self.chain = RESEARCH_PROMPT | self.llm
+    def __init__(self, model: str = "gpt-4o-mini"):
+        self.chain = PROMPT | ChatOpenAI(model=model, temperature=0)
 
     def __call__(self, state: AgentState) -> AgentState:
-        plan_text = "\n".join(state["plan"])
-        # Search for relevant info
-        search_results = tavily_search(state["task"])
-        response = self.chain.invoke({
-            "plan": plan_text,
-            "research": search_results,
-        })
-        return {
-            **state,
-            "research": response.content,
-            "status": "coding",
-            "messages": state["messages"] + [response],
-        }
+        result = self.chain.invoke({"task": state["task"], "plan": "\n".join(state.get("plan", []))})
+        return {**state, "research": result.content, "status": "coding"}
