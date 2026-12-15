@@ -1,28 +1,22 @@
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
+from state import AgentState
 
-REVIEWER_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", """You are a senior code reviewer. Review the code for:
-1. Correctness and edge cases
-2. Security vulnerabilities
-3. Performance issues
-4. Code quality and best practices
-Respond with either "APPROVED" or specific feedback for improvements."""),
-    ("human", "Code to review:\n{code}"),
+PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "Review the proposed solution for correctness, security, edge cases, and testability. Start your response with APPROVED only if there are no blocking issues. Otherwise list concrete fixes."),
+    ("human", "Task: {task}\nProposed solution:\n{code}")
 ])
 
 class ReviewerAgent:
-    def __init__(self):
-        self.llm = ChatOpenAI(model="gpt-4", temperature=0)
-        self.chain = REVIEWER_PROMPT | self.llm
+    def __init__(self, model: str = "gpt-4o-mini"):
+        self.chain = PROMPT | ChatOpenAI(model=model, temperature=0)
 
     def __call__(self, state: AgentState) -> AgentState:
-        response = self.chain.invoke({"code": state["code"]})
-        approved = "APPROVED" in response.content.upper()
+        result = self.chain.invoke({"task": state["task"], "code": state.get("code", "")})
+        approved = result.content.strip().upper().startswith("APPROVED")
         return {
             **state,
-            "review_feedback": response.content,
-            "status": "done" if approved else "coding",
-            "iteration": state["iteration"] + 1,
-            "messages": state["messages"] + [response],
+            "review_feedback": result.content,
+            "iteration": state.get("iteration", 0) + 1,
+            "status": "done" if approved else "coding"
         }
