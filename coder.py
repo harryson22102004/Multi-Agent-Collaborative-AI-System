@@ -1,30 +1,21 @@
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
+from state import AgentState
 
-CODER_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", """You are an expert software engineer. Write production-quality
-code based on the plan and research. Include:
-- Type hints, docstrings, error handling
-- Unit tests
-- Clear comments
-If there's review feedback, address all issues."""),
-    ("human", "Plan:\n{plan}\nResearch:\n{research}\nFeedback:\n{feedback}"),
+PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "You are a careful software engineer. Produce a proposed implementation or pseudocode with assumptions, edge cases, and tests. Incorporate review feedback when provided."),
+    ("human", "Task: {task}\nPlan:\n{plan}\nResearch:\n{research}\nReview feedback:\n{feedback}")
 ])
 
 class CoderAgent:
-    def __init__(self):
-        self.llm = ChatOpenAI(model="gpt-4", temperature=0.1)
-        self.chain = CODER_PROMPT | self.llm
+    def __init__(self, model: str = "gpt-4o-mini"):
+        self.chain = PROMPT | ChatOpenAI(model=model, temperature=0)
 
     def __call__(self, state: AgentState) -> AgentState:
-        response = self.chain.invoke({
-            "plan": "\n".join(state["plan"]),
-            "research": state["research"],
-            "feedback": state.get("review_feedback", "None"),
+        result = self.chain.invoke({
+            "task": state["task"],
+            "plan": "\n".join(state.get("plan", [])),
+            "research": state.get("research", ""),
+            "feedback": state.get("review_feedback", "")
         })
-        return {
-            **state,
-            "code": response.content,
-            "status": "reviewing",
-            "messages": state["messages"] + [response],
-        }
+        return {**state, "code": result.content, "status": "reviewing"}
